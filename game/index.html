@@ -19,7 +19,7 @@
     </nav>
     <div id="brand">SEALED&nbsp;CARGO</div>
     <div id="seedPlaque" title="Seed and duel-log hash">
-      <span>SEED <b id="plaqueSeed">DOCK-419</b></span>
+      <span>SEED <b id="plaqueSeed">DOCK-419</b></span><span aria-hidden="true">·</span>
       <span>HASH <b id="plaqueHash">—</b></span>
     </div>
   </header>
@@ -32,7 +32,7 @@
       <label>SEED <input id="seedInput" value="DOCK-419" size="10"></label>
       <button id="btnRandomSeed" class="brassBtn">RANDOM</button>
       <button id="btnNewDuel" class="brassBtn strong">NEW DUEL</button>
-      <span id="ruleLine">30 ORDERS · CAP 24 · COST 3/UNIT · LOWEST VALID BID WINS · S1 WINS TIES · 2 LEGS, SEATS SWAPPED</span>
+      <span id="ruleLine">30 ORDERS · CAP 24 · LOWEST BID WINS · S1 WINS TIES</span>
     </div>
     <div id="table">
       <div class="botBay" id="bayA"></div>
@@ -48,23 +48,25 @@
         <div id="whyLine">Both envelopes are sealed. Press CRACK or PLAY.</div>
         <div id="predictRow">
           <span>PREDICT:</span>
-          <button id="predA" class="brassBtn">A WINS</button>
-          <button id="predB" class="brassBtn">B WINS</button>
+          <button id="predA" class="brassBtn">SPRINT WINS</button>
+          <button id="predB" class="brassBtn">TAKTIK WINS</button>
           <span id="streak">STREAK 0</span>
         </div>
       </div>
       <div class="botBay" id="bayB"></div>
     </div>
+    <div id="legLegend"></div>
     <div id="legStrips"></div>
     <div id="transport" class="controlStrip">
       <button id="btnStart" class="brassBtn">⏮</button>
-      <button id="btnBack" class="brassBtn">◀ STEP</button>
+      <button id="btnBack" class="brassBtn" title="Step back">◀ STEP</button>
       <button id="btnCrack" class="brassBtn strong">CRACK ✉</button>
       <button id="btnPlay" class="brassBtn strong">▶ PLAY</button>
-      <button id="btnFwd" class="brassBtn">STEP ▶</button>
-      <button id="btnLeg2" class="brassBtn">JUMP TO LEG 2</button>
-      <button id="btnPivot" class="brassBtn">⚡ PIVOT</button>
-      <label>SPEED <select id="selSpeed"><option value="1900">1×</option><option value="950">2×</option><option value="475">4×</option></select></label>
+      <button id="btnFwd" class="brassBtn" title="Step forward">STEP ▶</button>
+      <button id="btnLeg2" class="brassBtn">LEG 2 ▶</button>
+      <button id="btnPivot" class="brassBtn" title="Jump to the next razor-close or tied order">⚡ CLOSE</button>
+      <button id="btnDispatcher" class="brassBtn" title="Dispatcher mode: every order waits for your prediction before the envelopes open" aria-pressed="false">DISPATCHER</button>
+      <label title="Playback speed"><select id="selSpeed"><option value="1900">1×</option><option value="950">2×</option><option value="475">4×</option></select></label>
       <span id="cursorLabel"></span>
     </div>
   </section>
@@ -76,12 +78,12 @@
       <label>BOT A <select id="replayA"></select></label>
       <label>BOT B <select id="replayB"></select></label>
       <button id="btnOpenReplay" class="brassBtn strong">OPEN REPLAY</button>
-      <span>Same seed + same bots = same log, every time.</span>
+      <span id="replayStatus">60 ORDERS · SAME SEED = SAME LOG</span>
     </div>
     <div id="replayPlaque">
       <div>SEED <b id="replaySeedBig">DOCK-419</b></div>
       <div>LOG HASH <b id="replayHashBig">—</b></div>
-      <div id="replayResult"></div><button id="btnReplayExport" class="brassBtn">EXPORT JSON LOG</button>
+      <div id="replayResult"></div><button id="btnReplayExport" class="brassBtn">EXPORT JSON</button>
     </div>
     <div id="replayBody">
       <div id="replayCard"></div>
@@ -106,7 +108,7 @@
 
   <!-- COMPARE -->
   <section id="screen-compare" class="screen">
-    <h2 class="screenTitle">VERSION COMPARISON — SAME OPPONENTS, SAME SEEDS</h2>
+    <h2 class="screenTitle">VERSION COMPARE — SAME SEEDS</h2>
     <div class="controlStrip">
       <label>VERSION X <select id="cmpX"></select></label>
       <label>VERSION Y <select id="cmpY"></select></label>
@@ -116,6 +118,7 @@
     <div id="cmpCards"></div>
     <h3 class="subTitle">ORDERS WHERE THE RESULT FLIPPED</h3>
     <div id="cmpFlips"></div>
+    <button id="btnMoreFlips" class="brassBtn" hidden>SHOW MORE</button>
     <div id="cmpDev"></div>
   </section>
 
@@ -175,11 +178,30 @@ const myBot = {
     </div>
   </section>
 
+  <div id="finalOverlay" hidden>
+    <div id="finalCard">
+      <div id="finalSeal">✉</div>
+      <h2 id="finalTitle">DUEL COMPLETE</h2>
+      <p id="finalScore"></p>
+      <p id="finalPredict"></p>
+      <div class="btnRow center">
+        <button id="btnFinalNew" class="brassBtn strong big">NEW DUEL</button>
+        <button id="btnFinalReplay" class="brassBtn big">OPEN REPLAY</button>
+        <button id="btnFinalClose" class="brassBtn big">INSPECT BOARD</button>
+      </div>
+    </div>
+  </div>
+
   <div id="titleOverlay">
     <div id="titleCard">
       <div id="titleSeal">✉</div>
       <h1>SEALED CARGO</h1>
       <p>Two brass bots. Thirty delivery orders.<br>Sealed bids — <b>lowest valid bid wins</b>.</p>
+      <ol id="titleSteps">
+        <li><b>1 · PREDICT</b> which bot takes the order</li>
+        <li><b>2 · CRACK</b> the wax seals to reveal both bids</li>
+        <li><b>3 · KEEP THE STREAK</b> — then seats swap for leg 2</li>
+      </ol>
       <button id="btnEnter" class="brassBtn strong big">ENTER ARENA</button>
       <div class="btnRow center">
         <button class="brassBtn jump" data-screen="replay">REPLAY</button>

@@ -1,7 +1,9 @@
 // Four deterministic reference bots + a v2 patch of each (for version comparison).
 // Every bot is {id, name, tagline, colour, shape, decide(visibleState) -> bid|null}.
-// Balance (42-seed league sim): each bot wins 58-63 of 126 duels, avg score 111.6-114.5,
-// so no bot dominates and every pairing is a real contest. Each v2 is a measured
+// Balance (42-seed league sim, SEED-0..41): each bot wins 57-66 of 126 duels,
+// avg score 111.8-114.6, so no bot dominates outright. Avg score alone does not
+// rank bots (a bid-at-MAX bot scores high but wins rarely); league pts rank first.
+// Each v2 is a measured
 // improvement on its v1 against the other three reference bots on the same seeds.
 function clampBid(state, want) {
   const bid = Math.round(want);

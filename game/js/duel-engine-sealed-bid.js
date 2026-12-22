@@ -26,9 +26,9 @@ export function generateOrderSequence(seed) {
   return orders;
 }
 export function validateBid(bid, order, capacityLeft) {
+  if (capacityLeft < order.size) return { valid: false, reason: "NO CAP" };
   if (bid === null || bid === undefined) return { valid: false, reason: "PASS" };
   if (!Number.isInteger(bid)) return { valid: false, reason: "INVALID" };
-  if (capacityLeft < order.size) return { valid: false, reason: "NO CAP" };
   if (bid <= order.cost) return { valid: false, reason: "BELOW COST" };
   if (bid > order.ceiling) return { valid: false, reason: "OVER MAX" };
   return { valid: true, reason: "VALID" };

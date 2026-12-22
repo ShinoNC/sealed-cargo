@@ -355,3 +355,195 @@ td:first-child,th:first-child{text-align:left;font-weight:bold}
 .repCell{font-size:13px}
 .repCell b{font-size:19px}
 .screenTitle{font-size:clamp(28px,3.2vw,44px)}
+
+/* --- review pass: onboarding, final card, legend, reactions, real mobile --- */
+#titleSteps{list-style:none;margin:14px auto 4px;padding:0;text-align:left;display:inline-block;
+  font-size:var(--fs-m);line-height:1.65}
+#titleSteps b{color:var(--brass-hi)}
+#finalOverlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(10,6,3,.62);z-index:19;padding:16px}
+#finalOverlay[hidden]{display:none}
+#finalCard{text-align:center;max-width:min(680px,94vw);
+  background:linear-gradient(170deg,rgba(58,38,24,.98),rgba(30,19,10,.98));
+  border:3px solid var(--brass);border-radius:22px;padding:1.6em 2.2em;
+  box-shadow:0 30px 70px rgba(0,0,0,.85),inset 0 0 50px rgba(0,0,0,.5)}
+#finalSeal{font-size:44px;color:var(--wax);text-shadow:0 3px 0 #000}
+#finalTitle{margin:.1em 0;font-size:clamp(30px,5vw,54px);letter-spacing:.08em;color:var(--brass-hi);text-shadow:0 3px 0 #000}
+#finalScore,#finalPredict{font-size:var(--fs-m);margin:.35em 0}
+#legLegend{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;font-weight:bold;letter-spacing:.04em}
+#legLegend i{display:inline-block;width:16px;height:11px;border-radius:3px;margin-right:6px;
+  border:1px solid rgba(0,0,0,.6);vertical-align:-1px}
+.winCell{display:flex;align-items:center;gap:10px}
+.winCell .winBar{flex:1}
+.brassBtn.picked{outline:3px solid #fff;outline-offset:1px}
+.stamp{max-width:92%;white-space:nowrap}
+.botBay.winner .botArt{animation:botHop .55s ease}
+.botBay.loser .botArt{animation:botShake .45s ease}
+.botBay.full .botArt{filter:grayscale(.55) brightness(.72) drop-shadow(0 10px 8px rgba(0,0,0,.45))}
+@keyframes botHop{35%{transform:translateY(-14px) scale(1.04)}}
+@keyframes botShake{25%{transform:translateX(-6px)}60%{transform:translateX(5px)}}
+@media (prefers-reduced-motion:reduce){.botBay .botArt{animation:none}}
+/* phone: bays side by side on top, scale below, controls wrap to two rows */
+@media (max-width:760px){
+  #desk{padding:8px}
+  #topbar{grid-template-columns:1fr;justify-items:center;gap:6px}
+  #tabs{flex-wrap:wrap;justify-content:center}
+  #brand{order:-1}
+  #seedPlaque{font-size:14px;flex-wrap:wrap;justify-content:center}
+  #table{grid-template-columns:1fr 1fr;gap:8px}
+  #scaleStage{grid-column:1/-1;order:3;min-height:300px}
+  .botBay{padding:8px;gap:4px}
+  .flipScore{font-size:34px;margin-top:14px}
+  .botFigure{width:min(72%,130px)}
+  .seatPin{font-size:11px;top:6px;left:6px}
+  #beamWrap{min-height:150px;width:100%}
+  .envelope{width:min(94%,230px)}
+  #callout{font-size:24px}
+  #whyLine{font-size:16px}
+  #predictRow{flex-wrap:wrap;justify-content:center}
+  .controlStrip{gap:7px;padding:8px}
+  #transport .brassBtn{flex:1 1 30%}
+  #transport label{flex:1 1 30%}
+  .legRow{grid-template-columns:64px 1fr;gap:6px}
+  .legCells{gap:2px}
+  #replayPlaque{flex-wrap:wrap}
+  #replayPlaque b{font-size:26px}
+  #replayBody{grid-template-columns:1fr}
+  #replayList{grid-template-columns:repeat(3,1fr)}
+  #leagueCards{grid-template-columns:1fr}
+  #leagueTable,#leagueMatrix,#cmpFlips{overflow-x:auto}
+  table{font-size:16px}
+  #titleCard{padding:1.4em 1.1em;max-width:94vw}
+  #finalCard{padding:1.2em 1em}
+}
+
+/* fit arena + legend + transport inside 1280x800 */
+#screen-arena{gap:6px}
+#legLegend{font-size:13px;gap:12px}
+.botFigure{width:min(50%,168px)}
+.slot{aspect-ratio:2.05}
+.flipScore{margin-top:12px}
+#titleSteps{display:block;width:fit-content;margin:12px auto 16px}
+.stamp{font-size:13px !important;top:5px;right:5px}
+@media (max-width:760px){
+  #scaleStage{min-height:430px}
+  #beamWrap{flex:none;height:215px;min-height:215px}
+  .pan{top:30%}
+  .envelope{width:min(96%,205px)}
+  #callout{margin-top:6px}
+  .botFigure{width:min(72%,130px)}
+  .slot{aspect-ratio:1.7}
+}
+@media (max-width:760px){.legCells{grid-template-columns:repeat(15,1fr)}.legCell{aspect-ratio:2.2}}
+/* fit replay + compare inside 1280x800 */
+.repCell{min-height:38px}
+#replayCard p{margin:.45em 0}
+#screen-compare .screenTitle,#screen-league .screenTitle{font-size:clamp(26px,2.9vw,38px)}
+.cmpCard .huge{font-size:52px}
+#cmpFlips th,#cmpFlips td{padding:6px 12px}
+.repCell{min-height:0;font-size:11.5px;line-height:1.15;padding:2px 6px}
+.repCell b{font-size:15px}
+#replayList{gap:3px}
+#replayPlaque{padding:4px 14px}
+#screen-replay{gap:6px}
+
+/* --- 512px declutter pass: fewer, bigger labels; no microtext in shots --- */
+#ruleLine{font-size:16px;font-weight:bold;color:#FFF3D6}
+.botName{font-size:26px}
+#whyLine{font-size:21px;font-weight:bold;color:#FFF3D6}
+.bidWhy{font-size:17px}
+.rulerLabels{font-size:14px}
+#legLegend{font-size:15px}
+#transport{justify-content:center}
+#transport .brassBtn{font-size:17px;padding:.5em .9em}
+#transport select{font-size:16px}
+#cursorLabel{display:none}
+#replayStatus,#cmpSub{font-size:16px;font-weight:bold;color:#FFF3D6}
+.repCell{min-height:46px;padding:4px 8px;justify-content:center}
+.repCell .repNo{font-size:13px;font-weight:bold;letter-spacing:.04em;color:#E5D2B0}
+.repCell b{font-size:23px;line-height:1.05}
+.repLegHead{font-size:16px;padding:4px 10px}
+.validatorStrip{font-size:18px;align-items:center}
+#replayCard p{font-size:19px}
+.screenSub{font-size:19px;font-weight:bold;letter-spacing:.05em;color:#FFF3D6}
+#leagueTable table{font-size:23px}
+#leagueTable th,#leagueTable td{padding:7px 14px}
+.leagueCard{font-size:19px;padding:10px 14px}
+.leagueCardArt{width:88px}
+#matrixWrap{margin-top:6px}
+#leagueMatrix table{font-size:17px}
+#leagueMatrix th,#leagueMatrix td{padding:4px 12px}
+#btnMatrix{font-size:16px}
+.cmpCard .huge{font-size:56px}
+.flipSummary{margin-top:6px}
+#btnMoreFlips{font-size:16px;align-self:flex-start}
+.devStrip{font-size:17px;padding:12px 16px;align-items:center}
+.devStrip b{font-size:19px;margin-bottom:2px}
+.devCode{font-size:21px;color:#FFF3D6}
+@media (max-width:760px){
+  #transport .brassBtn{flex:1 1 22%}
+  .repCell b{font-size:19px}
+  #leagueTable table{font-size:18px}
+}
+#predictRow .brassBtn:disabled{opacity:.88}
+#replayCard .bigBids{margin:18px 0}
+#replayCard .bigBids b{font-size:64px}
+.repCell b{font-size:26px}
+.stamp{font-size:14px !important;top:4px;right:4px}
+#leagueMatrix table{font-size:18px}
+.devStrip span{font-size:18px}
+
+/* --- review pass 2: stamp clear of bid, sealed vs nobody, replay labels --- */
+.stamp{top:auto;bottom:5px;right:6px;transform:rotate(-3deg)}
+.bidCard{margin-top:.4em;padding-bottom:30px}
+.legCell.sealed{background:#4a3520;border:1.5px dashed #F3D38A}
+.legCell.none{background:repeating-linear-gradient(45deg,#6b6055 0 4px,#38312a 4px 8px)}
+#legLegend{font-size:16px}
+#legLegend i.swNone{background:repeating-linear-gradient(45deg,#6b6055 0 4px,#38312a 4px 8px)}
+#legLegend i.swSealed{background:#4a3520;border:1.5px dashed #F3D38A}
+.legLabel{font-size:16px}
+#transport .brassBtn{padding:.5em .68em}
+.repCell{position:relative}
+.repCell .repNo{position:absolute;top:2px;left:7px;font-size:11px;font-weight:bold;color:#C9AE82;letter-spacing:.03em}
+.repCell b{margin-top:9px}
+.repCell.pass b{font-size:18px}
+.repCell.nobody{opacity:.55}
+.repCell.nobody.now{opacity:1}
+#cmpFlips th,#cmpFlips td{font-size:18px;padding:6px 9px}
+.devStrip.slim{display:block;text-align:center;padding:9px 14px}
+.devStrip.slim b{display:inline;font-size:17px}
+#devGrid{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr))}
+@media (max-width:480px){
+  #brand{font-size:26px}
+  #seedPlaque{font-size:13px;gap:.5em;white-space:normal}
+  #seedPlaque span{white-space:nowrap}
+  .controlStrip label{flex:1 1 42%}
+  .controlStrip select,.controlStrip input{max-width:100%;min-width:0}
+  #transport .brassBtn{flex:1 1 28%;font-size:15px;padding:.5em .3em}
+  #replayPlaque{gap:8px;padding:8px 10px}
+  #replayPlaque div{font-size:16px;white-space:normal}
+  #replayPlaque b{font-size:22px}
+  #replayResult{font-size:19px !important;margin-left:0}
+  #replayList{grid-template-columns:repeat(3,1fr)}
+  .repCell b{font-size:19px}
+  .repCell.pass b{font-size:15px}
+  #leagueTable table,#leagueMatrix table{font-size:16px}
+  #leagueTable th,#leagueTable td{padding:6px 8px}
+  .leagueCard{font-size:16px;padding:10px}
+  .leagueCardArt{width:64px}
+  #cmpFlips th,#cmpFlips td{font-size:15px;padding:5px 6px}
+  .cmpCard .huge{font-size:38px}
+  .screenTitle{font-size:24px}
+  .botName{font-size:19px}
+  .capLine{font-size:15px;text-align:center}
+  #whyLine{font-size:17px}
+  .envelope{width:min(98%,205px)}
+  .bidCard .bidNum{font-size:40px}
+}
+.repCell{min-height:42px;padding:2px 8px}
+.repCell b{margin-top:7px;font-size:23px;white-space:nowrap}
+.repCell.pass b{font-size:15px;letter-spacing:.02em}
+.repCell.nobody{opacity:.72}
+.devStrip.slim{padding:10px 14px;font-size:17px}
+.devStrip.slim span{display:inline}
+@media (max-width:480px){.repCell b{font-size:19px}.repCell.pass b{font-size:13px}}

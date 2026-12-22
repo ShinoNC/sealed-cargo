@@ -11,8 +11,8 @@ try {
 } catch { /* fresh desk */ }
 
 let duel = null, cursor = 0, revealed = false, playing = false, playTimer = null;
-let streak = 0, prediction = null;
-let replayDuel = null, replayCursor = 0;
+let streak = 0, bestStreak = 0, predCorrect = 0, predTotal = 0, prediction = null, dispatcher = false;
+let replayDuel = null, replayCursor = 0, flipLimit = 4;
 
 // ---------- sound (synth, no files) ----------
 let audioCtx = null;
@@ -58,14 +58,13 @@ function rackHtml(capacityLeft) {
 function botSvg(bot) {
   return `<img class="botArt" src="assets/bot-${bot.shape}.png" alt="${bot.name} brass bot">`;
 }
-function bayHtml(bot, score, capacityLeft, seat, isWinner) {
+function bayHtml(bot, score, capacityLeft, seat, orderSize) {
   return `<div class="seatPin">S${seat}${seat === 1 ? " · TIE PRIORITY" : ""}</div>
     <div class="flipScore">+${score}</div>
     <div class="botName" style="color:${bot.colour}">${bot.name}</div>
-    <div class="botTag">${bot.tagline}</div>
     <div class="botFigure">${botSvg(bot)}</div>
     ${rackHtml(capacityLeft)}
-    <div class="capLine">${capacityLeft} LEFT / 24 CAP</div>`;
+    <div class="capLine">${capacityLeft} LEFT / 24 CAP${capacityLeft === 0 ? " · FULL" : capacityLeft < orderSize ? " · NO ROOM" : ""}</div>`;
 }
 function envelopeHtml(entry, seat) {
   if (!revealed) return `<div class="envelope"><div class="waxSeal">SEALED</div></div>`;
@@ -74,21 +73,24 @@ function envelopeHtml(entry, seat) {
   const cls = won ? (entry.razor ? "razorEnv" : "winEnv") : "";
   const stamp = won
     ? `<div class="stamp win">WIN +${entry.profit}</div>`
-    : `<div class="stamp lose">${reason === "VALID" ? "OUTBID" : reason}</div>`;
+    : entry.tie ? `<div class="stamp lose">LOST TIE (S1)</div>`
+    : reason === "VALID" ? `<div class="stamp lose">OUTBID</div>`
+    : reason === "PASS" ? "" // the big NO BID already says it
+    : `<div class="stamp lose">${reason}</div>`;
   const ruler = bid === null ? "" : `<div class="bidRuler" title="cost to max">
       <span class="rulerFill" style="width:${Math.max(0, Math.min(100, 100 * (bid - entry.cost) / Math.max(1, entry.max - entry.cost)))}%"></span>
       <span class="rulerMark" style="left:${Math.max(0, Math.min(100, 100 * (bid - entry.cost) / Math.max(1, entry.max - entry.cost)))}%"></span></div>
     <div class="rulerLabels"><span>COST ${entry.cost}</span><span>MAX ${entry.max}</span></div>`;
   return `<div class="envelope ${cls}"><div class="crackedSeal"></div>${stamp}<div class="bidCard">
     <div class="bidNum">${bid === null ? "NO BID" : bid}</div>
-    <div class="bidWhy">${reason === "VALID" ? `VALID \u00b7 ${entry.cost}&lt;${bid}\u2264${entry.max}` : reason}</div>${ruler}</div></div>`;
+    <div class="bidWhy">${reason === "VALID" ? "VALID" : bid === null ? "" : reason}</div>${ruler}</div></div>`;
 }
 
 // ---------- arena ----------
 function newDuel() {
   const a = botById($("selA").value, customBots), b = botById($("selB").value, customBots);
   duel = runSealedBidDuel(a, b, $("seedInput").value.trim() || "DOCK-419");
-  cursor = 0; revealed = false; prediction = null; stopPlay();
+  cursor = 0; revealed = false; prediction = null; streak = 0; bestStreak = 0; predCorrect = 0; predTotal = 0; stopPlay();
   setPlaque("SEED", duel.seed, "HASH", duel.hash.slice(0, 8));
   renderArena();
 }
@@ -107,10 +109,24 @@ function renderArena() {
   const leg1Done = cursor >= 30 || (cursor === 29 && revealed);
   const total1 = (entry.leg === 2 ? duel.leg1[29].scoreAfter[1] : 0) + score[0];
   const total2 = (entry.leg === 2 ? duel.leg1[29].scoreAfter[0] : 0) + score[1];
-  $("bayA").innerHTML = bayHtml(s1, total1, cap[0], 1);
-  $("bayB").innerHTML = bayHtml(s2, total2, cap[1], 2);
+  $("bayA").innerHTML = bayHtml(s1, total1, cap[0], 1, entry.size);
+  $("bayB").innerHTML = bayHtml(s2, total2, cap[1], 2, entry.size);
   $("bayA").classList.toggle("winner", revealed && entry.winnerSeat === 1);
   $("bayB").classList.toggle("winner", revealed && entry.winnerSeat === 2);
+  $("bayA").classList.toggle("loser", revealed && entry.winnerSeat === 2);
+  $("bayB").classList.toggle("loser", revealed && entry.winnerSeat === 1);
+  $("bayA").classList.toggle("full", cap[0] < entry.size);
+  $("bayB").classList.toggle("full", cap[1] < entry.size);
+  for (const [btn, bot] of [[$("predA"), s1], [$("predB"), s2]]) {
+    btn.textContent = `${bot.name} WINS`;
+    btn.dataset.bot = bot.id;
+    btn.style.borderColor = bot.colour;
+    btn.style.boxShadow = `0 3px 0 ${bot.colour}, 0 6px 14px rgba(0,0,0,.45)`;
+    btn.disabled = revealed;
+    btn.classList.toggle("picked", prediction === bot.id);
+  }
+  $("btnLeg2").textContent = cursor >= 30 ? "◀ LEG 1" : "LEG 2 ▶";
+  $("btnLeg2").title = cursor >= 30 ? "Back to leg 1, order 1" : "Jump to leg 2 (seats swapped), order 1";
   $("orderCrate").innerHTML =
     `ORDER <b>${entry.order}/30</b> · LEG ${entry.leg}${entry.leg === 2 ? " (SEATS SWAPPED)" : ""}<br>` +
     `SIZE <b>${entry.size}</b> · MAX <b>${entry.max}</b> · COST <b>${entry.cost}</b>`;
@@ -120,9 +136,15 @@ function renderArena() {
   $("beam").style.transform = `rotate(${tilt}deg)`;
   $("panA").style.transform = `translateY(${tilt < 0 ? 16 : tilt > 0 ? -16 : 0}px)`;
   $("panB").style.transform = `translateY(${tilt > 0 ? 16 : tilt < 0 ? -16 : 0}px)`;
-  if (!revealed) {
+  const bothFull = capBefore[0] < entry.size && capBefore[1] < entry.size;
+  if (!revealed && bothFull) {
+    $("callout").textContent = "BOTH BAYS FULL";
+    $("whyLine").textContent = "No capacity left on either side — remaining orders go to NOBODY. Step or play to fast-forward.";
+  } else if (!revealed) {
     $("callout").textContent = "SEALED BIDS";
-    $("whyLine").textContent = "Both envelopes are sealed. Predict, then CRACK.";
+    $("whyLine").textContent = dispatcher && !prediction
+      ? "Dispatcher mode: predict a winner first — the seals wait for you."
+      : "Both envelopes are sealed. Predict, then CRACK.";
   } else if (entry.winnerSeat === 0) {
     $("callout").textContent = "NO VALID BID";
     $("whyLine").textContent = entry.why;
@@ -131,28 +153,43 @@ function renderArena() {
     $("callout").textContent = entry.tie ? `S1 TIE — ${winner.name} +${entry.profit}`
       : entry.razor ? `RAZOR WIN — ${winner.name} +${entry.profit}`
       : `${winner.name} WINS +${entry.profit}`;
-    $("whyLine").textContent = entry.why + ` \u00b7 spends ${entry.size} cap \u00b7 profit ${entry.bids[entry.winnerSeat - 1]}\u2212${entry.cost}=+${entry.profit}`;
+    $("whyLine").textContent = entry.why;
   }
   if (cursor >= 59 && revealed) {
     const a = botById(duel.botA, customBots), b = botById(duel.botB, customBots);
     $("callout").textContent = duel.result === "DRAW" ? `DRAW ${duel.totalA}–${duel.totalB}`
       : `${botById(duel.result, customBots).name} TAKES THE DUEL ${duel.totalA}–${duel.totalB}`;
     $("whyLine").textContent = `${a.name} ${duel.totalA} vs ${b.name} ${duel.totalB} over 2 legs · seed ${duel.seed} · hash ${duel.hash.slice(0, 8)}`;
+    $("finalTitle").textContent = duel.result === "DRAW" ? "DRAW" :
+      `${botById(duel.result, customBots).name} WINS ${Math.max(duel.totalA, duel.totalB)}–${Math.min(duel.totalA, duel.totalB)}`;
+    $("finalScore").textContent = `${a.name} ${duel.totalA} · ${b.name} ${duel.totalB} · seed ${duel.seed} · hash ${duel.hash.slice(0, 8)}`;
+    $("finalPredict").textContent = predTotal
+      ? `Your predictions: ${predCorrect}/${predTotal} correct · best streak ${bestStreak}`
+      : "No predictions this duel — try DISPATCHER mode next time.";
+    $("finalOverlay").hidden = false;
+  } else {
+    $("finalOverlay").hidden = true;
   }
-  $("cursorLabel").textContent = `LEG ${entry.leg} · ORDER ${entry.order}/30`;
-  $("streak").textContent = `STREAK ${streak}`;
+  $("cursorLabel").textContent = "";
+  $("streak").textContent = `STREAK ${streak}${predTotal ? ` · ${predCorrect}/${predTotal}` : ""}`;
   renderLegStrips();
 }
 function renderLegStrips() {
   const a = botById(duel.botA, customBots), b = botById(duel.botB, customBots);
+  $("legLegend").innerHTML =
+    `<span><i style="background:${a.colour}"></i>${a.name}</span>` +
+    `<span><i style="background:${b.colour}"></i>${b.name}</span>` +
+    `<span><i class="swNone"></i>NOBODY</span>` +
+    `<span><i class="swSealed"></i>SEALED</span>`;
   let html = "";
   for (const leg of [1, 2]) {
     html += `<div class="legRow"><div class="legLabel">LEG ${leg}${leg === 2 ? " SWAP" : ""}</div><div class="legCells">`;
     duel["leg" + leg].forEach((e, i) => {
       const idx = (leg - 1) * 30 + i;
       const shown = idx < cursor || (idx === cursor && revealed);
-      const col = !shown ? "" : e.winnerBot === a.id ? a.colour : e.winnerBot === b.id ? b.colour : "#5c5348";
-      html += `<button class="legCell${idx === cursor ? " now" : ""}" style="${col ? `background:${col}` : ""}" data-idx="${idx}" title="Leg ${leg} order ${e.order}"></button>`;
+      const col = shown && e.winnerBot ? (e.winnerBot === a.id ? a.colour : b.colour) : "";
+      const state = !shown ? " sealed" : e.winnerBot ? "" : " none";
+      html += `<button class="legCell${state}${idx === cursor ? " now" : ""}" style="${col ? `background:${col}` : ""}" data-idx="${idx}" title="Leg ${leg} order ${e.order}${shown && !e.winnerBot ? " · nobody" : ""}"></button>`;
     });
     html += `</div></div>`;
   }
@@ -162,15 +199,20 @@ function renderLegStrips() {
 }
 function crack() {
   if (revealed) return;
+  if (dispatcher && !prediction) {
+    $("whyLine").textContent = "Dispatcher mode: predict a winner first — the seals wait for you.";
+    return;
+  }
   revealed = true;
   const entry = allEntries(duel)[cursor];
   sfx.crack();
   if (entry.winnerSeat) setTimeout(() => sfx.win(), 140); else setTimeout(() => sfx.pass(), 140);
   if (prediction) {
-    const winnerBot = entry.winnerBot;
-    const a = duel.botA;
-    const correct = (prediction === "A" && winnerBot === a) || (prediction === "B" && winnerBot && winnerBot !== a);
+    predTotal++;
+    const correct = prediction === entry.winnerBot;
+    if (correct) predCorrect++;
     streak = correct ? streak + 1 : 0;
+    bestStreak = Math.max(bestStreak, streak);
     prediction = null;
   }
   renderArena();
@@ -195,6 +237,7 @@ function togglePlay() {
   $("btnPlay").textContent = "⏸ PAUSE";
   const tick = () => {
     if (cursor >= 59 && revealed) { stopPlay(); return; }
+    if (dispatcher && !revealed && !prediction) { stopPlay(); renderArena(); return; }
     stepFwd();
   };
   playTimer = setInterval(tick, +$("selSpeed").value / 2);
@@ -211,6 +254,7 @@ function openReplay(log) {
   $("replayHashBig").textContent = replayDuel.hash.slice(0, 8);
   const a = botById(replayDuel.botA, customBots), b = botById(replayDuel.botB, customBots);
   $("replayResult").textContent = `${a.name} ${replayDuel.totalA} — ${replayDuel.totalB} ${b.name}`;
+  $("replayStatus").textContent = "60 ORDERS · SAME SEED = SAME LOG";
   renderReplay();
 }
 function renderReplay() {
@@ -218,38 +262,36 @@ function renderReplay() {
   const e = entries[replayCursor];
   const a = botById(replayDuel.botA, customBots), b = botById(replayDuel.botB, customBots);
   const [s1, s2] = e.leg === 1 ? [a, b] : [b, a];
-  const demoOrder = { size: 3, ceiling: 20, cost: 9 };
-  const validator = [
-    ["bid 9", validateBid(9, demoOrder, 24).reason],
-    ["bid 21", validateBid(21, demoOrder, 24).reason],
-    ["size 3, cap 2", validateBid(14, demoOrder, 2).reason],
-    ["bid 14", validateBid(14, demoOrder, 24).reason],
-  ].map(([label, reason]) => `<span>${label} → <b>${reason}</b></span>`).join("");
+  const capBefore = replayCursor % 30 === 0 ? [24, 24] : entries[replayCursor - 1].capacityAfter;
+  const validator = [0, 1].map(seat => {
+    const check = validateBid(e.bids[seat], { size: e.size, ceiling: e.max, cost: e.cost }, capBefore[seat]);
+    return `S${seat + 1} <b>${check.reason}</b>`;
+  }).join(" · ");
   $("replayCard").innerHTML = `
-    <h3>LEG ${e.leg} · ORDER ${e.order}/30${e.leg === 2 ? " · SEATS SWAPPED" : ""}</h3>
+    <h3>LEG ${e.leg} · ORDER ${e.order}/30 · ${replayCursor + 1}/60${e.leg === 2 ? " · SEATS SWAPPED" : ""}</h3>
     <p>SIZE <b>${e.size}</b> · MAX <b>${e.max}</b> · COST <b>${e.cost}</b> (3 × ${e.size})</p>
     <div class="bigBids">
-      <div style="color:${s1.colour}">S1 ${s1.name}<b>${e.bids[0] ?? "NO BID"}</b>${e.bidReasons[0] === "PASS" ? "NO BID" : e.bidReasons[0]}</div>
-      <div style="color:${s2.colour}">S2 ${s2.name}<b>${e.bids[1] ?? "NO BID"}</b>${e.bidReasons[1] === "PASS" ? "NO BID" : e.bidReasons[1]}</div>
+      <div style="color:${s1.colour}">S1 ${s1.name}<b>${e.bids[0] ?? "NO BID"}</b>${e.bidReasons[0] === "PASS" ? "PASS" : e.bidReasons[0]}</div>
+      <div style="color:${s2.colour}">S2 ${s2.name}<b>${e.bids[1] ?? "NO BID"}</b>${e.bidReasons[1] === "PASS" ? "PASS" : e.bidReasons[1]}</div>
     </div>
-    <p><b>WHY:</b> ${e.why}${e.winnerSeat ? ` · profit +${e.profit}` : ""}</p>
-    <p>Capacity after: S1 ${e.capacityAfter[0]} LEFT · S2 ${e.capacityAfter[1]} LEFT<br>
-    Leg score after: S1 ${e.scoreAfter[0]} · S2 ${e.scoreAfter[1]}<br>
-    Full log hash: <span class="mono">${replayDuel.hash}</span></p>
-    <div class="validatorStrip"><b>VALIDATOR</b> (size 3 · cost 9 · max 20)${validator}</div>`;
+    <p><b>${e.winnerSeat ? `${(e.winnerSeat === 1 ? s1 : s2).name} WINS +${e.profit}` : "NOBODY TAKES IT"}</b> — ${e.why}</p>
+    <p>CAP LEFT <b>S1 ${e.capacityAfter[0]} · S2 ${e.capacityAfter[1]}</b> · LEG SCORE <b>S1 ${e.scoreAfter[0]} · S2 ${e.scoreAfter[1]}</b><br>
+    HASH <span class="mono">${replayDuel.hash}</span></p>
+    <div class="validatorStrip"><b>VALIDATOR ✓</b><span>${validator}</span></div>`;
   $("repLabel").textContent = `ORDER ${replayCursor + 1}/60`;
   $("repScrub").value = replayCursor;
   const legBlock = leg => {
     const [la, lb] = leg === 1 ? [a, b] : [b, a];
-    return `<div class="repLegHead">LEG ${leg} · S1 ${la.name} vs S2 ${lb.name}${leg === 2 ? " · SWAPPED" : ""}</div>` +
+    const unclaimed = entries.slice((leg - 1) * 30, leg * 30).filter(x => !x.winnerBot).length;
+    return `<div class="repLegHead">LEG ${leg} · S1 ${la.name} vs S2 ${lb.name}${leg === 2 ? " · SWAPPED" : ""} · ${unclaimed} UNCLAIMED</div>` +
       entries.slice((leg - 1) * 30, leg * 30).map((x, j) => {
         const i = (leg - 1) * 30 + j;
         const w = x.winnerBot ? botById(x.winnerBot, customBots) : null;
-        return `<button class="repCell${i === replayCursor ? " now" : ""}" data-i="${i}"
+        const bids = x.bids.map(v => v ?? "PASS");
+        const pass = x.bids.includes(null);
+        return `<button class="repCell${pass ? " pass" : ""}${w ? "" : " nobody"}${i === replayCursor ? " now" : ""}" data-i="${i}" title="Leg ${leg} order ${x.order} · size ${x.size} max ${x.max}${w ? " · " + w.name + " +" + x.profit : " · nobody"}"
           style="border-left:7px solid ${w ? w.colour : "#5c5348"};background:${w ? w.colour + "2E" : "rgba(38,24,10,.92)"}">
-          <span>#${x.order} \u00b7 size ${x.size} max ${x.max}</span>
-          <b>${x.bids[0] ?? "\u2014"}\u2013${x.bids[1] ?? "\u2014"}</b>
-          <span style="color:${w ? w.colour : "#B8A888"};font-weight:bold">${w ? "WIN +" + x.profit : "NOBODY"}</span></button>`;
+          <span class="repNo">#${x.order}</span><b>${pass ? bids.join(" · ") : bids.join("\u2013")}</b></button>`;
       }).join("");
   };
   $("replayList").innerHTML = legBlock(1) + legBlock(2);
@@ -287,22 +329,20 @@ function renderLeague() {
     matrix[b.id + "|" + a.id] = `${bw}-${dr}-${aw}`;
   }
   const rows = [...table.values()].sort((x, y) => y.pts - x.pts || y.score - x.score);
-  $("leagueSub").textContent =
-    `Every pair, ${seeds.length} seeds, each duel = 30 orders \u00d7 2 legs with seats swapped ` +
-    `(${rows[0].games} duels per bot). 3 pts a win, 1 a draw; ranked by league pts, then avg score. No bot runs away with it.`;
+  $("leagueSub").textContent = `${seeds.length} SEEDS · ${rows[0].games} DUELS / BOT · RANKED BY PTS (3 A WIN) · BOTH SEAT ORDERS`;
   $("leagueTable").innerHTML = `<table><tr><th>BOT</th><th>W</th><th>D</th><th>L</th><th>LEAGUE PTS</th><th>AVG SCORE</th><th>WIN RATE</th></tr>` +
     rows.map((r, i) => `<tr><td>${i + 1}. <span style="color:${r.bot.colour}">${r.bot.name}</span></td>
       <td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td><b>${r.pts}</b></td>
       <td>${(r.score / r.games).toFixed(1)}</td>
-      <td><div class="winBar"><i style="width:${Math.round(100 * r.w / r.games)}%;background:${r.bot.colour}"></i><span>${Math.round(100 * r.w / r.games)}%</span></div></td></tr>`).join("") +
+      <td><div class="winCell"><div class="winBar"><i style="width:${Math.round(100 * r.w / r.games)}%;background:${r.bot.colour}"></i></div><b>${Math.round(100 * r.w / r.games)}%</b></div></td></tr>`).join("") +
     `</table>`;
   $("leagueCards").innerHTML = rows.map(r => `<div class="leagueCard" style="border-top:6px solid ${r.bot.colour}">
       <div class="leagueCardArt">${botSvg(r.bot)}</div>
-      <div><b style="color:${r.bot.colour}">${r.bot.name}</b><br><span>${r.bot.tagline}</span><br>
-      orders won <b>${r.ordersWon}</b> \u00b7 razor wins <b>${r.razors}</b><br>
-      cap left / leg <b>${(r.capLeft / r.legs).toFixed(1)}</b> of 24</div></div>`).join("");
+      <div><b style="color:${r.bot.colour}">${r.bot.name}</b><br>
+      <b>${r.ordersWon}</b> orders won<br>
+      <b>${(r.capLeft / r.legs).toFixed(1)}</b> cap left / leg</div></div>`).join("");
   const order = rows.map(r => r.bot);
-  $("leagueMatrix").innerHTML = `<button class="brassBtn" id="btnMatrix">HEAD-TO-HEAD MATRIX (W-D-L) \u25be</button><div id="matrixWrap" hidden><table><tr><th></th>` +
+  $("leagueMatrix").innerHTML = `<button class="brassBtn" id="btnMatrix">HEAD-TO-HEAD (W-D-L) \u25b4</button><div id="matrixWrap"><table><tr><th></th>` +
     order.map(b => `<th>${b.name}</th>`).join("") + `</tr>` +
     order.map(a => `<tr><td>${a.name}</td>` + order.map(b =>
       `<td>${a.id === b.id ? "\u2014" : matrix[a.id + "|" + b.id]}</td>`).join("") + `</tr>`).join("") + `</table></div>`;
@@ -310,7 +350,8 @@ function renderLeague() {
 }
 
 // ---------- compare ----------
-function renderCompare() {
+function renderCompare(keepLimit = false) {
+  if (!keepLimit) flipLimit = 4;
   const x = botById($("cmpX").value, customBots), y = botById($("cmpY").value, customBots);
   const base = b => b.name.replace(/ v2$/, "");
   const opponents = REFERENCE_BOTS.filter(b => base(b) !== base(x) && base(b) !== base(y)).slice(0, 3);
@@ -327,49 +368,46 @@ function renderCompare() {
       for (const e of allEntries(log)) {
         const mySeat = e.leg === 1 ? 0 : 1; // version bot is bot A, seats swap in leg 2
         perOrder.push({ key: `${opp.id}|${seed}|${e.leg}|${e.order}`, opp, seed, e,
-          mine: e.winnerBot === bot.id, myBid: e.bids[mySeat], oppBid: e.bids[1 - mySeat],
-          myReason: e.bidReasons[mySeat], capLeft: e.capacityAfter[mySeat] });
+          mine: e.winnerBot === bot.id, oppMine: e.winnerBot === opp.id, myBid: e.bids[mySeat], oppBid: e.bids[1 - mySeat],
+          myReason: e.bidReasons[mySeat], oppReason: e.bidReasons[1 - mySeat], capLeft: e.capacityAfter[mySeat] });
       }
     }
     return { w, d, l, score, games: opponents.length * seeds.length, perOrder, vsOpp };
   };
   const rx = run(x), ry = run(y);
-  $("cmpSub").textContent = `vs ${opponents.map(o => o.name).join(", ")} \u00b7 ${seeds.length} identical seeds \u00b7 ${rx.games} duels each`;
+  $("cmpSub").textContent = `${rx.games} DUELS EACH · ${opponents.length} OPPONENTS · ${seeds.length} SEEDS`;
   const card = (bot, r) => `<div class="cmpCard"><h3 style="color:${bot.colour}">${bot.name}</h3>
     <div class="huge">${r.w}W ${r.d}D ${r.l}L</div>
     <p>avg score <b>${(r.score / r.games).toFixed(1)}</b> \u00b7 win rate <b>${Math.round(100 * r.w / r.games)}%</b></p>
-    <p class="vsLine">${opponents.map(o => `vs ${o.name} ${r.vsOpp[o.id].w}-${r.vsOpp[o.id].d}-${r.vsOpp[o.id].l}`).join(" \u00b7 ")}</p></div>`;
+</div>`;
   const dWin = Math.round(100 * ry.w / ry.games) - Math.round(100 * rx.w / rx.games);
   const dScore = ((ry.score - rx.score) / rx.games).toFixed(1);
   $("cmpCards").innerHTML = card(x, rx) +
-    `<div id="cmpDelta"><div>${dWin >= 0 ? "+" : ""}${dWin}% WIN RATE</div><div>${dScore >= 0 ? "+" : ""}${dScore} AVG SCORE</div><div style="font-size:.55em">Y − X</div></div>` +
+    `<div id="cmpDelta"><div>${dWin >= 0 ? "+" : ""}${dWin} pts WIN RATE</div><div>${dScore >= 0 ? "+" : ""}${dScore} AVG SCORE</div><div style="font-size:.55em">Y − X</div></div>` +
     card(y, ry);
   const yMap = new Map(ry.perOrder.map(p => [p.key, p]));
   const flips = rx.perOrder.filter(p => yMap.get(p.key) && yMap.get(p.key).mine !== p.mine)
     .sort((p, q) => (yMap.get(q.key).mine ? 1 : 0) - (yMap.get(p.key).mine ? 1 : 0)); // Y gains first
   $("cmpFlips").innerHTML = flips.length
-    ? `<table><tr><th>OPPONENT</th><th>SEED</th><th>ORDER</th><th>SIZE / MAX</th><th>BID X</th><th>BID Y</th><th>OPP BID</th><th>X vs OPP</th><th>Y vs OPP</th></tr>` +
-      [...new Map(flips.map(p => [p.opp.id + "|" + p.seed, p])).values(), ...flips]
-        .filter((p, i, arr) => arr.indexOf(p) === i).slice(0, 4).map(p => {
+    ? `<table><tr><th>OPPONENT</th><th>ORDER</th><th>BID X</th><th>BID Y</th><th>OPP vs X</th><th>OPP vs Y</th><th>X</th><th>Y</th></tr>` +
+      flips.slice(0, flipLimit).map(p => {
         const q = yMap.get(p.key);
-        return `<tr class="flipRow" data-opp="${p.opp.id}" data-seed="${p.seed}" data-idx="${(p.e.leg - 1) * 30 + p.e.order - 1}" title="Inspect in Replay"><td>${p.opp.name}</td><td>${p.seed}</td><td>L${p.e.leg} #${p.e.order}</td>
-          <td>${p.e.size} / ${p.e.max}</td>
-          <td>${p.myBid ?? (p.myReason === "PASS" ? "NO BID" : p.myReason)}</td><td>${q.myBid ?? (q.myReason === "PASS" ? "NO BID" : q.myReason)}</td><td>${p.oppBid ?? "NO BID"}</td>
-          <td>${p.mine ? "WON +" + p.e.profit : "lost"}</td>
-          <td>${q.mine ? "WON +" + q.e.profit : "lost"}</td></tr>`;
-      }).join("") + `</table><p class="screenSub">${flips.length} of ${rx.perOrder.length} orders flipped (${Math.round(100 * flips.length / rx.perOrder.length)}% \u00b7 separate X-vs-opp and Y-vs-opp duels, same seed \u00b7 Y gains first, 4 shown \u00b7 click a row to inspect it in Replay).</p>`
+        return `<tr class="flipRow" data-opp="${p.opp.id}" data-seed="${p.seed}" data-idx="${(p.e.leg - 1) * 30 + p.e.order - 1}" title="Inspect in Replay"><td>${p.opp.name}</td><td>L${p.e.leg} #${p.e.order} · ${p.e.size}/${p.e.max}</td>
+          <td>${p.myBid ?? (p.myReason === "PASS" ? "NO BID" : p.myReason)}</td><td>${q.myBid ?? (q.myReason === "PASS" ? "NO BID" : q.myReason)}</td><td>${p.oppBid ?? (p.oppReason === "PASS" ? "NO BID" : p.oppReason)}</td><td>${q.oppBid ?? (q.oppReason === "PASS" ? "NO BID" : q.oppReason)}</td>
+          <td>${p.mine ? "WON +" + p.e.profit : p.oppMine ? "LOST" : "NONE"}</td>
+          <td>${q.mine ? "WON +" + q.e.profit : q.oppMine ? "LOST" : "NONE"}</td></tr>`;
+      }).join("") + `</table><p class="screenSub flipSummary">${flips.length} / ${rx.perOrder.length} ORDERS FLIPPED · CLICK A ROW = REPLAY</p>`
     : `<p class="screenSub">No order flipped \u2014 the two versions play identically on these seeds.</p>`;
+  const moreBtn = $("btnMoreFlips");
+  moreBtn.hidden = flips.length <= flipLimit;
+  moreBtn.textContent = `SHOW MORE (${Math.min(flipLimit, flips.length)}/${flips.length})`;
+  moreBtn.onclick = () => { flipLimit += 12; renderCompare(true); };
   for (const row of $("cmpFlips").querySelectorAll(".flipRow"))
     row.onclick = () => {
       openReplay(runSealedBidDuel(y, botById(row.dataset.opp, customBots), row.dataset.seed));
       replayCursor = +row.dataset.idx; renderReplay(); showScreen("replay");
     };
-  $("cmpDev").innerHTML = `<div class="devStrip">
-    <div><b>DEV \u00b7 BOT INTERFACE</b><span class="mono">decide(state) \u2192 bid | null</span>
-      <span>state: size \u00b7 max \u00b7 cost \u00b7 capacityLeft \u00b7 ordersLeft \u00b7 seat \u00b7 seatPriority \u00b7 random</span></div>
-    <div><b>VALID BID</b><span>cost &lt; bid \u2264 max \u00b7 capacityLeft \u2265 size \u00b7 lowest wins \u00b7 S1 wins ties \u00b7 NO BID = bot passes, NOBODY = no valid bid</span></div>
-    <div><b>DUEL LOG JSON</b><span>export / import with hash verification \u2713 \u00b7 no-code bot builder + live challenge contracts in the DEV tab</span></div>
-  </div>`;
+  $("cmpDev").innerHTML = `<div class="devStrip slim"><span><b>DEV TAB</b> · <span class="mono devCode">decide(state) \u2192 bid | null</span> · no-code builder · duel-log JSON, hash verified \u2713</span></div>`;
 }
 
 // Challenge contracts: evaluated live against your workshop bot (or the default
@@ -403,13 +441,13 @@ function renderContracts() {
 // ---------- screens ----------
 function setPlaque(leftLabel, leftValue, rightLabel, rightValue) {
   $("seedPlaque").innerHTML =
-    `<span>${leftLabel} <b>${leftValue}</b></span><span>${rightLabel} <b>${rightValue}</b></span>`;
+    `<span>${leftLabel} <b>${leftValue}</b></span><span aria-hidden="true">\u00b7</span><span>${rightLabel} <b>${rightValue}</b></span>`;
 }
 function showScreen(name) {
   if (name === "arena" || name === "replay")
     setPlaque("SEED", duel.seed, "HASH", duel.hash.slice(0, 8));
   else if (name === "league") setPlaque("LEAGUE", "12 SEEDS", "DUELS / BOT", "36");
-  else if (name === "compare") setPlaque("COMPARE", "SAME SEEDS", "OPPONENTS", "3");
+  else if (name === "compare") setPlaque("SEEDS", "12", "OPPS", "3");
   else if (name === "dev") setPlaque("BOT API", "decide(state)", "LOG", "JSON + HASH");
   for (const s of document.querySelectorAll(".screen")) s.classList.toggle("active", s.id === "screen-" + name);
   for (const t of document.querySelectorAll("#tabs .tab")) t.classList.toggle("active", t.dataset.screen === name);
@@ -440,18 +478,36 @@ $("btnCrack").onclick = crack;
 $("btnFwd").onclick = () => { stopPlay(); stepFwd(); };
 $("btnBack").onclick = () => { stopPlay(); stepBack(); };
 $("btnStart").onclick = () => { stopPlay(); cursor = 0; revealed = false; renderArena(); };
-$("btnLeg2").onclick = () => { stopPlay(); cursor = 30; revealed = false; renderArena(); };
+$("btnLeg2").onclick = () => { stopPlay(); cursor = cursor >= 30 ? 0 : 30; revealed = false; prediction = null; renderArena(); };
 $("btnPivot").onclick = () => {
   stopPlay();
   const entries = allEntries(duel);
   for (let i = cursor + 1; i < 60; i++)
-    if (entries[i].razor || entries[i].tie) { cursor = i; revealed = true; renderArena(); return; }
+    if (entries[i].razor || entries[i].tie) { cursor = i; revealed = !dispatcher; prediction = null; renderArena(); return; }
   cursor = 59; revealed = true; renderArena();
 };
 $("btnPlay").onclick = togglePlay;
 $("selSpeed").onchange = () => { if (playing) { stopPlay(); togglePlay(); } };
-$("predA").onclick = () => { prediction = "A"; $("whyLine").textContent = "You predict A takes this order. CRACK!"; };
-$("predB").onclick = () => { prediction = "B"; $("whyLine").textContent = "You predict B takes this order. CRACK!"; };
+for (const btn of [$("predA"), $("predB")]) btn.onclick = () => {
+  if (revealed) return;
+  prediction = btn.dataset.bot;
+  renderArena();
+  $("whyLine").textContent = `You predict ${btn.textContent.replace(" WINS", "")} takes this order. CRACK!`;
+};
+$("btnDispatcher").onclick = () => {
+  dispatcher = !dispatcher;
+  $("btnDispatcher").textContent = dispatcher ? "DISPATCHER ON" : "DISPATCHER";
+  $("btnDispatcher").setAttribute("aria-pressed", String(dispatcher));
+  $("btnDispatcher").classList.toggle("strong", dispatcher);
+  if (dispatcher) stopPlay();
+  renderArena();
+};
+$("btnFinalNew").onclick = () => { $("finalOverlay").hidden = true; newDuel(); };
+$("btnFinalClose").onclick = () => { $("finalOverlay").hidden = true; };
+$("btnFinalReplay").onclick = () => {
+  $("finalOverlay").hidden = true;
+  openReplay(duel); showScreen("replay");
+};
 $("btnOpenReplay").onclick = () => openReplay();
 $("btnReplayExport").onclick = () => {
   $("logText").value = exportDuelLogJson(replayDuel);
@@ -490,7 +546,9 @@ $("btnCustomBot").onclick = () => {
   for (const id of ["selA", "selB", "replayA", "replayB"]) botOptions($(id));
   botOptions($("cmpX"), true); botOptions($("cmpY"), true);
   $("selB").value = bot.id;
-  $("customMsg").textContent = `${bot.name} added — it is now Bot B in the Arena.`;
+  $("customMsg").textContent = existing >= 0
+    ? `${bot.name} updated (same name replaces the old build) — it is Bot B in the Arena, streak reset.`
+    : `${bot.name} added — it is now Bot B in the Arena, streak reset.`;
   newDuel(); sfx.win();
 };
 $("btnExportLog").onclick = () => {
@@ -500,7 +558,14 @@ $("btnExportLog").onclick = () => {
 $("btnImportLog").onclick = () => {
   try {
     const log = importDuelLogJson($("logText").value);
-    $("logMsg").textContent = `Hash verified ✓ seed ${log.seed}, ${log.botA} ${log.totalA}–${log.totalB} ${log.botB}. Opened in Replay.`;
+    const known = id => [...ALL_BOT_VERSIONS, ...customBots].find(b => b.id === id);
+    const ka = known(log.botA), kb = known(log.botB);
+    if (ka && kb) {
+      const rerun = runSealedBidDuel(ka, kb, log.seed);
+      if (rerun.hash !== log.hash)
+        throw new Error(`log does not reproduce from seed ${log.seed} with ${log.botA} vs ${log.botB} (recomputed ${rerun.hash.slice(0, 8)})`);
+    }
+    $("logMsg").textContent = `Hash verified ✓${ka && kb ? " and re-run from seed matches" : ""} · seed ${log.seed}, ${log.botA} ${log.totalA}–${log.totalB} ${log.botB}. Opened in Replay.`;
     openReplay(log);
     showScreen("replay");
   } catch (err) {

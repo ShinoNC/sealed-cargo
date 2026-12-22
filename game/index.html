@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEALED CARGO — BotArena sealed-bid duel</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="desk">
+  <header id="topbar">
+    <nav id="tabs" aria-label="Screens">
+      <button data-screen="arena" class="tab active">ARENA</button>
+      <button data-screen="replay" class="tab">REPLAY</button>
+      <button data-screen="league" class="tab">LEAGUE</button>
+      <button data-screen="compare" class="tab">COMPARE</button>
+      <button data-screen="dev" class="tab">DEV</button>
+    </nav>
+    <div id="brand">SEALED&nbsp;CARGO</div>
+    <div id="seedPlaque" title="Seed and duel-log hash">
+      <span>SEED <b id="plaqueSeed">DOCK-419</b></span>
+      <span>HASH <b id="plaqueHash">—</b></span>
+    </div>
+  </header>
+
+  <!-- ARENA -->
+  <section id="screen-arena" class="screen active">
+    <div id="arenaControls" class="controlStrip">
+      <label>BOT A <select id="selA"></select></label>
+      <label>BOT B <select id="selB"></select></label>
+      <label>SEED <input id="seedInput" value="DOCK-419" size="10"></label>
+      <button id="btnRandomSeed" class="brassBtn">RANDOM</button>
+      <button id="btnNewDuel" class="brassBtn strong">NEW DUEL</button>
+      <span id="ruleLine">30 ORDERS · CAP 24 · COST 3/UNIT · LOWEST VALID BID WINS · S1 WINS TIES · 2 LEGS, SEATS SWAPPED</span>
+    </div>
+    <div id="table">
+      <div class="botBay" id="bayA"></div>
+      <div id="scaleStage">
+        <div id="orderCrate"></div>
+        <div id="beamWrap">
+          <div id="beam"></div>
+          <div id="fulcrum"></div>
+          <div class="pan" id="panA"></div>
+          <div class="pan" id="panB"></div>
+        </div>
+        <div id="callout">SEALED BIDS</div>
+        <div id="whyLine">Both envelopes are sealed. Press CRACK or PLAY.</div>
+        <div id="predictRow">
+          <span>PREDICT:</span>
+          <button id="predA" class="brassBtn">A WINS</button>
+          <button id="predB" class="brassBtn">B WINS</button>
+          <span id="streak">STREAK 0</span>
+        </div>
+      </div>
+      <div class="botBay" id="bayB"></div>
+    </div>
+    <div id="legStrips"></div>
+    <div id="transport" class="controlStrip">
+      <button id="btnStart" class="brassBtn">⏮</button>
+      <button id="btnBack" class="brassBtn">◀ STEP</button>
+      <button id="btnCrack" class="brassBtn strong">CRACK ✉</button>
+      <button id="btnPlay" class="brassBtn strong">▶ PLAY</button>
+      <button id="btnFwd" class="brassBtn">STEP ▶</button>
+      <button id="btnLeg2" class="brassBtn">JUMP TO LEG 2</button>
+      <button id="btnPivot" class="brassBtn">⚡ PIVOT</button>
+      <label>SPEED <select id="selSpeed"><option value="1900">1×</option><option value="950">2×</option><option value="475">4×</option></select></label>
+      <span id="cursorLabel"></span>
+    </div>
+  </section>
+
+  <!-- REPLAY -->
+  <section id="screen-replay" class="screen">
+    <div class="controlStrip">
+      <label>REPLAY SEED <input id="replaySeed" value="DOCK-419" size="10"></label>
+      <label>BOT A <select id="replayA"></select></label>
+      <label>BOT B <select id="replayB"></select></label>
+      <button id="btnOpenReplay" class="brassBtn strong">OPEN REPLAY</button>
+      <span>Same seed + same bots = same log, every time.</span>
+    </div>
+    <div id="replayPlaque">
+      <div>SEED <b id="replaySeedBig">DOCK-419</b></div>
+      <div>LOG HASH <b id="replayHashBig">—</b></div>
+      <div id="replayResult"></div><button id="btnReplayExport" class="brassBtn">EXPORT JSON LOG</button>
+    </div>
+    <div id="replayBody">
+      <div id="replayCard"></div>
+      <div id="replayList"></div>
+    </div>
+    <div class="controlStrip">
+      <button id="repBack" class="brassBtn">◀ PREV ORDER</button>
+      <input id="repScrub" type="range" min="0" max="59" value="0">
+      <button id="repFwd" class="brassBtn">NEXT ORDER ▶</button>
+      <span id="repLabel"></span>
+    </div>
+  </section>
+
+  <!-- LEAGUE -->
+  <section id="screen-league" class="screen">
+    <h2 class="screenTitle">LEADERBOARD — ROUND-ROBIN, BOTH SEAT ORDERS</h2>
+    <p class="screenSub" id="leagueSub"></p>
+    <div id="leagueTable"></div>
+    <div id="leagueCards"></div>
+    <div id="leagueMatrix"></div>
+  </section>
+
+  <!-- COMPARE -->
+  <section id="screen-compare" class="screen">
+    <h2 class="screenTitle">VERSION COMPARISON — SAME OPPONENTS, SAME SEEDS</h2>
+    <div class="controlStrip">
+      <label>VERSION X <select id="cmpX"></select></label>
+      <label>VERSION Y <select id="cmpY"></select></label>
+      <button id="btnCompare" class="brassBtn strong">RUN COMPARISON</button>
+      <span id="cmpSub"></span>
+    </div>
+    <div id="cmpCards"></div>
+    <h3 class="subTitle">ORDERS WHERE THE RESULT FLIPPED</h3>
+    <div id="cmpFlips"></div>
+    <div id="cmpDev"></div>
+  </section>
+
+  <!-- DEV -->
+  <section id="screen-dev" class="screen">
+    <h2 class="screenTitle">DEVELOPER PAGE — BOT INTERFACE + DUEL LOG</h2>
+    <div id="devGrid">
+      <div class="devCard">
+        <h3>BOT INTERFACE</h3>
+        <pre id="botInterfaceCode">// A bot is a plain object with decide().
+// It sees only the visible state and
+// returns an integer bid, or null to pass.
+const myBot = {
+  id: "my-bot-v1",
+  name: "MY BOT",
+  decide(state) {
+    // state: { size, max, cost,
+    //   capacityLeft, ordersLeft, seat,
+    //   seatPriority, random,
+    //   scoreSelf, scoreFoe }
+    if (state.capacityLeft &lt; state.size)
+      return null;              // pass
+    const bid = state.cost + 2 * state.size;
+    return bid &lt;= state.max ? bid : null;
+  }
+};
+// Valid bid: cost &lt; bid &lt;= max,
+// capacityLeft &gt;= size. Lowest valid
+// bid wins; S1 wins ties. Winner pays
+// capacity and earns bid - cost.</pre>
+      </div>
+      <div class="devCard">
+        <h3>BUILD YOUR BOT (NO CODE NEEDED)</h3>
+        <label>NAME <input id="customName" value="KESTREL" size="12"></label>
+        <label>MARGIN / UNIT <input id="customMargin" type="range" min="1" max="5" step="0.5" value="2"> <b id="customMarginVal">2</b></label>
+        <label>CAPACITY RESERVE <input id="customReserve" type="range" min="0" max="12" step="1" value="4"> <b id="customReserveVal">4</b></label>
+        <label>PASS CHANCE <input id="customPass" type="range" min="0" max="0.4" step="0.05" value="0.05"> <b id="customPassVal">5%</b></label>
+        <button id="btnCustomBot" class="brassBtn strong">ADD BOT TO ARENA</button>
+        <p id="customMsg">Your bot joins the Arena bot lists and is saved on this device.</p>
+        <h3>CHALLENGE CONTRACTS</h3>
+        <ul id="contracts">
+          <li>Beat SPRINT on seed CRUNCH-01</li>
+          <li>Beat MARGE without wasting capacity</li>
+          <li>Win a duel by 1 point (RAZOR)</li>
+          <li>Beat TAKTIK on MIRROR-99 (tie priority)</li>
+        </ul>
+      </div>
+      <div class="devCard">
+        <h3>DUEL LOG — EXPORT / IMPORT JSON</h3>
+        <textarea id="logText" rows="12" spellcheck="false" placeholder="Export the current duel, or paste a duel log here and import it. The hash is verified on import."></textarea>
+        <div class="btnRow">
+          <button id="btnExportLog" class="brassBtn strong">EXPORT LOG</button>
+          <button id="btnImportLog" class="brassBtn">IMPORT + VERIFY HASH</button>
+        </div>
+        <p id="logMsg"></p>
+      </div>
+    </div>
+  </section>
+
+  <div id="titleOverlay">
+    <div id="titleCard">
+      <div id="titleSeal">✉</div>
+      <h1>SEALED CARGO</h1>
+      <p>Two brass bots. Thirty delivery orders.<br>Sealed bids — <b>lowest valid bid wins</b>.</p>
+      <button id="btnEnter" class="brassBtn strong big">ENTER ARENA</button>
+      <div class="btnRow center">
+        <button class="brassBtn jump" data-screen="replay">REPLAY</button>
+        <button class="brassBtn jump" data-screen="league">LEAGUE</button>
+        <button class="brassBtn jump" data-screen="compare">COMPARE</button>
+        <button class="brassBtn jump" data-screen="dev">DEV</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="js/app-arena-replay-league-compare-dev.js"></script>
+</body>
+</html>
